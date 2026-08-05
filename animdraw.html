@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="h-full bg-slate-900 text-slate-100">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Squiggle Studio - 动画抖动画板</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Gifshot Library for GIF Generation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gifshot/0.4.1/gifshot.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* Canvas Pattern Backdrops */
+        .bg-pattern-grid {
+            background-size: 20px 20px;
+            background-image: 
+                linear-gradient(to right, rgba(200, 200, 200, 0.15) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(200, 200, 200, 0.15) 1px, transparent 1px);
+        }
+        .bg-pattern-dots {
+            background-image: radial-gradient(rgba(200, 200, 200, 0.25) 1px, transparent 1px);
+            background-size: 16px 16px;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.6);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(51, 65, 85, 0.8);
+            border-radius: 3px;
+        }
+
+        /* Range Slider Styling */
+        input[type=range] {
+            accent-color: #6366f1;
+        }
+    </style>
+</head>
+<body class="h-full flex flex-col overflow-hidden bg-slate-950 text-slate-100 select-none">
+
+    <!-- Navigation / Header -->
+    <header id="mainHeader" class="h-14 border-b border-slate-800 bg-slate-900/90 px-3 md:px-4 flex items-center justify-between shrink-0 z-20">
+        <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 md:w-9 md:h-9 rounded-xl bg-indigo-600/30 border border-indigo-500/50 flex items-center justify-center text-indigo-400 font-bold shadow-lg shadow-indigo-500/10">
+                <i class="fa-solid fa-wand-magic-sparkles text-sm md:text-lg animate-pulse"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-slate-100 tracking-wide text-sm md:text-base flex items-center gap-2">
+                    Squiggle Studio 
+                    <span class="text-[10px] md:text-xs px-1.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-medium border border-indigo-500/30">动画画板</span>
+                </h1>
+            </div>
+        </div>
+
+        <!-- Top Action Buttons: 撤销, 重做, 清空, 导出 -->
+        <div class="flex items-center gap-1.5 md:gap-2">
+            <button id="btnUndo" title="撤销 (Ctrl+Z)" class="p-2 w-8 h-8 md:w-9 md:h-9 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition flex items-center justify-center border border-slate-700/60 disabled:opacity-40 disabled:cursor-not-allowed">
+                <i class="fa-solid fa-rotate-left text-xs md:text-sm"></i>
+            </button>
+            <button id="btnRedo" title="重做 (Ctrl+Y)" class="p-2 w-8 h-8 md:w-9 md:h-9 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition flex items-center justify-center border border-slate-700/60 disabled:opacity-40 disabled:cursor-not-allowed">
+                <i class="fa-solid fa-rotate-right text-xs md:text-sm"></i>
+            </button>
+            <button id="btnClear" title="清空画板" class="px-2.5 md:px-3 h-8 md:h-9 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 text-xs font-medium transition flex items-center gap-1.5">
+                <i class="fa-solid fa-trash-can"></i> <span class="hidden sm:inline">清空</span>
+            </button>
+            
+            <div class="h-5 w-px bg-slate-800 mx-0.5 md:mx-1"></div>
+
+            <!-- Export Button -->
+            <button id="btnOpenExport" class="px-3 md:px-4 h-8 md:h-9 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs shadow-md shadow-indigo-600/20 transition flex items-center gap-1.5">
+                <i class="fa-solid fa-download"></i> <span class="hidden sm:inline">导出</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Workspace Area -->
+    <div class="flex-1 flex overflow-hidden relative">
+
+        <!-- Center Canvas Viewport -->
+        <main class="flex-1 relative flex items-center justify-center p-2 sm:p-4 bg-slate-950 overflow-hidden" id="canvasContainer">
+            
+            <!-- Floating Bottom Horizontal Control Panel -->
+            <div class="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex flex-row items-center gap-2 sm:gap-3 bg-slate-900/85 backdrop-blur-md px-3 py-2 rounded-full border border-slate-800 shadow-2xl transition-all duration-300 max-w-[95vw]">
+                
+                <!-- 1. Pencil Circle Button -->
+                <button id="toolPencil" title="铅笔工具" class="w-11 h-11 rounded-full bg-indigo-600 text-white flex items-center justify-center shadow-lg transition-all transform active:scale-95 shrink-0">
+                    <i class="fa-solid fa-pencil text-base"></i>
+                </button>
+
+                <!-- Pencil Size Horizontal Slider (Between Pencil & Eraser) -->
+                <div id="pencilSizeBox" class="flex items-center gap-1.5 sm:gap-2 px-1 transition-all duration-300 overflow-hidden">
+                    <span id="pencilSizeLabel" class="text-[11px] font-bold text-indigo-300 min-w-[26px] text-right">8px</span>
+                    <input type="range" id="pencilSizeInput" min="1" max="40" value="8" class="w-16 sm:w-28 accent-indigo-500 cursor-pointer h-1.5 bg-slate-700 rounded-lg">
+                </div>
+
+                <!-- 2. Eraser Circle Button -->
+                <button id="toolEraser" title="橡皮擦工具" class="w-11 h-11 rounded-full bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center shadow-lg transition-all transform active:scale-95 shrink-0">
+                    <i class="fa-solid fa-eraser text-base"></i>
+                </button>
+
+                <!-- Eraser Size Horizontal Slider (Between Eraser & Color) -->
+                <div id="eraserSizeBox" class="hidden items-center gap-1.5 sm:gap-2 px-1 transition-all duration-300 overflow-hidden">
+                    <span id="eraserSizeLabel" class="text-[11px] font-bold text-indigo-300 min-w-[26px] text-right">20px</span>
+                    <input type="range" id="eraserSizeInput" min="4" max="60" value="20" class="w-16 sm:w-28 accent-indigo-500 cursor-pointer h-1.5 bg-slate-700 rounded-lg">
+                </div>
+
+                <!-- 3. Color Circle Button (With Top Popover Trigger) -->
+                <div class="relative shrink-0">
+                    <button id="toolColor" title="选择颜色" class="w-11 h-11 rounded-full border-2 border-white/80 flex items-center justify-center shadow-lg transition-all transform active:scale-95" style="background-color: #1e293b;">
+                        <i class="fa-solid fa-palette text-xs text-white/90 drop-shadow"></i>
+                    </button>
+
+                    <!-- Color Popover (Appears Above Color Button) -->
+                    <div id="colorPopover" class="hidden absolute -top-44 left-1/2 -translate-x-1/2 bg-slate-900/95 backdrop-blur-md border border-slate-800 p-3 rounded-2xl shadow-2xl z-40 flex-col gap-2.5 w-36 animate-fadeIn">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-semibold text-slate-300">选择颜色</span>
+                            <input type="color" id="colorPicker" value="#1e293b" class="w-7 h-7 rounded-lg cursor-pointer bg-transparent border-0">
+                        </div>
+                        <div class="grid grid-cols-4 gap-1.5 pt-1 border-t border-slate-800">
+                            <button class="color-swatch w-6 h-6 rounded-full border border-white/20 transition hover:scale-110" style="background-color: #0f172a;" data-color="#0f172a"></button>
+                            <button class="color-swatch w-6 h-6 rounded-full border border-white/20 transition hover:scale-110" style="background-color: #ef4444;" data-color="#ef4444"></button>
+                            <button class="color-swatch w-6 h-6 rounded-full border border-white/20 transition hover:scale-110" style="background-color: #f59e0b;" data-color="#f59e0b"></button>
+                            <button class="color-swatch w-6 h-6 rounded-full border border-white/20 transition hover:scale-110" style="background-color: #10b981;" data-color="#10b981"></button>
+                            <button class="color-swatch w-6 h-6 rounded-full border border-white/20 transition hover:scale-110" style="background-color: #3b82f6;" data-color="#3b82f6"></button>
+                            <button class="color-swatch w-6 h-6 rounded-full border border-white/20 transition hover:scale-110" style="background-color: #8b5cf6;" data-color="#8b5cf6"></button>
+                            <button class="color-swatch w-6 h-6 rounded-full border border-white/20 transition hover:scale-110" style="background-color: #ec4899;" data-color="#ec4899"></button>
+                            <button class="color-swatch w-6 h-6 rounded-full border border-white/20 transition hover:scale-110" style="background-color: #ffffff;" data-color="#ffffff"></button>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Canvas Wrapper with grid paper style -->
+            <div id="canvasPaperWrapper" class="relative rounded-2xl shadow-2xl transition-all duration-300 overflow-hidden bg-white bg-pattern-grid flex items-center justify-center">
+                <canvas id="mainCanvas" class="block cursor-crosshair touch-none"></canvas>
+            </div>
+        </main>
+    </div>
+
+    <!-- Export Modal -->
+    <div id="exportModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 opacity-0 pointer-events-none transition-all duration-300">
+        <div class="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl p-6 shadow-2xl transform scale-95 transition-all duration-300" id="exportModalContainer">
+            <div class="flex justify-between items-center mb-5">
+                <h3 class="text-lg font-bold text-slate-100 flex items-center gap-2">
+                    <i class="fa-solid fa-file-export text-indigo-400"></i> 导出作品动画 / 静帧
+                </h3>
+                <button id="btnCloseExport" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="space-y-3 mb-6">
+                <!-- Export JPEG -->
+                <button id="btnExportJPEG" class="w-full p-4 rounded-xl border border-slate-800 bg-slate-800/50 hover:bg-slate-800 hover:border-indigo-500/50 text-left transition flex items-center justify-between group">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center text-lg border border-blue-500/20">
+                            <i class="fa-regular fa-image"></i>
+                        </div>
+                        <div>
+                            <div class="text-sm font-semibold text-slate-200 group-hover:text-indigo-300">JPEG 高清静帧图片</div>
+                            <div class="text-xs text-slate-400">截取当前画板画面导出为标准图片</div>
+                        </div>
+                    </div>
+                    <i class="fa-solid fa-chevron-right text-slate-500 group-hover:translate-x-1 transition"></i>
+                </button>
+
+                <!-- Export GIF -->
+                <button id="btnExportGIF" class="w-full p-4 rounded-xl border border-slate-800 bg-slate-800/50 hover:bg-slate-800 hover:border-indigo-500/50 text-left transition flex items-center justify-between group">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-lg bg-purple-500/10 text-purple-400 flex items-center justify-center text-lg border border-purple-500/20">
+                            <i class="fa-solid fa-film"></i>
+                        </div>
+                        <div>
+                            <div class="text-sm font-semibold text-slate-200 group-hover:text-indigo-300">GIF 循环动画</div>
+                            <div class="text-xs text-slate-400">自动渲染抖动帧并打包成 GIF (约2-3秒)</div>
+                        </div>
+                    </div>
+                    <i class="fa-solid fa-chevron-right text-slate-500 group-hover:translate-x-1 transition"></i>
+                </button>
+
+                <!-- Export WebM Video -->
+                <button id="btnExportVideo" class="w-full p-4 rounded-xl border border-slate-800 bg-slate-800/50 hover:bg-slate-800 hover:border-indigo-500/50 text-left transition flex items-center justify-between group">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center text-lg border border-emerald-500/20">
+                            <i class="fa-solid fa-video"></i>
+                        </div>
+                        <div>
+                            <div class="text-sm font-semibold text-slate-200 group-hover:text-indigo-300">WebM 动画短视频</div>
+                            <div class="text-xs text-slate-400">高清晰度录制画板循环抖动视频</div>
+                        </div>
+                    </div>
+                    <i class="fa-solid fa-chevron-right text-slate-500 group-hover:translate-x-1 transition"></i>
+                </button>
+            </div>
+
+            <!-- Progress Status Bar (Hidden by default) -->
+            <div id="exportProgressContainer" class="hidden p-4 rounded-xl bg-indigo-950/40 border border-indigo-500/30 text-center">
+                <div class="flex items-center justify-center gap-2 text-indigo-300 text-sm font-medium mb-2">
+                    <i class="fa-solid fa-spinner animate-spin"></i> <span id="exportStatusText">正在生成动画文件中...</span>
+                </div>
+                <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                    <div id="exportProgressBar" class="h-full bg-indigo-500 transition-all duration-200" style="width: 0%;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 bg-slate-800 text-slate-200 border border-slate-700 px-4 py-2 rounded-xl text-xs font-medium shadow-2xl opacity-0 pointer-events-none transition-all duration-300 flex items-center gap-2 z-50">
+        <i id="toastIcon" class="fa-solid fa-circle-check text-emerald-400"></i>
+        <span id="toastText">操作成功</span>
+    </div>
+
+    <script>
+        // Canvas & Context setup
+        const canvas = document.getElementById('mainCanvas');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        const canvasWrapper = document.getElementById('canvasPaperWrapper');
+        const canvasContainer = document.getElementById('canvasContainer');
+
+        // Floating Control UI Elements
+        const toolPencil = document.getElementById('toolPencil');
+        const toolEraser = document.getElementById('toolEraser');
+        const toolColor = document.getElementById('toolColor');
+        
+        const pencilSizeBox = document.getElementById('pencilSizeBox');
+        const pencilSizeInput = document.getElementById('pencilSizeInput');
+        const pencilSizeLabel = document.getElementById('pencilSizeLabel');
+
+        const eraserSizeBox = document.getElementById('eraserSizeBox');
+        const eraserSizeInput = document.getElementById('eraserSizeInput');
+        const eraserSizeLabel = document.getElementById('eraserSizeLabel');
+
+        const colorPopover = document.getElementById('colorPopover');
+        const colorPicker = document.getElementById('colorPicker');
+
+        // Header Buttons
+        const btnUndo = document.getElementById('btnUndo');
+        const btnRedo = document.getElementById('btnRedo');
+        const btnClear = document.getElementById('btnClear');
+        const btnOpenExport = document.getElementById('btnOpenExport');
+        const btnCloseExport = document.getElementById('btnCloseExport');
+        const exportModal = document.getElementById('exportModal');
+        const exportModalContainer = document.getElementById('exportModalContainer');
+
+        // --- Hardcoded State & Defaults ---
+        let currentTool = 'pencil'; // 'pencil' | 'eraser'
+        let currentColor = '#1e293b';
+        let pencilSize = 8;
+        let eraserSize = 20;
+        let currentSize = pencilSize;
+
+        // Hardcoded Animation Parameters
+        const wiggleAmount = 2;       // Fixed 2px wiggle jitter
+        const targetFPS = 10;           // Fixed 10 FPS
+        const boilCycleFrames = 30;     // Fixed 3s cycle (10 FPS * 3s = 30 frames loop)
+
+        // Stroke storage
+        let strokes = [];
+        let undoStack = [];
+        let isDrawing = false;
+        let currentStroke = null;
+
+        // Animation loop state
+        let animFrameId = null;
+        let lastFrameTime = 0;
+        let currentBoilFrameIndex = 0;
+
+        function resizeCanvas() {
+            const rect = canvasContainer.getBoundingClientRect();
+            const isMobile = window.innerWidth < 768;
+            const padX = isMobile ? 8 : 16;
+            const padY = isMobile ? 8 : 16;
+
+            const maxWidth = rect.width - padX;
+            const maxHeight = rect.height - padY;
+            
+            // Allow canvas to stretch and fill max available viewport height & width
+            let width = maxWidth;
+            let height = maxHeight;
+
+            width = Math.max(280, Math.floor(width));
+            height = Math.max(210, Math.floor(height));
+
+            canvasWrapper.style.width = width + 'px';
+            canvasWrapper.style.height = height + 'px';
+
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            canvas.style.width = width + 'px';
+            canvas.style.height = height + 'px';
+
+            ctx.scale(dpr, dpr);
+            renderCanvas();
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // Tool Selection & Interactive Sliders/Popover
+        toolPencil.addEventListener('click', () => {
+            selectTool('pencil');
+        });
+
+        toolEraser.addEventListener('click', () => {
+            selectTool('eraser');
+        });
+
+        toolColor.addEventListener('click', (e) => {
+            e.stopPropagation();
+            colorPopover.classList.toggle('hidden');
+            colorPopover.classList.toggle('flex');
+        });
+
+        // Close color popover when clicking outside
+        document.addEventListener('click', (e) => {
+            if (!colorPopover.contains(e.target) && e.target !== toolColor && !toolColor.contains(e.target)) {
+                colorPopover.classList.add('hidden');
+                colorPopover.classList.remove('flex');
+            }
+        });
+
+        function selectTool(tool) {
+            currentTool = tool;
+            if (tool === 'pencil') {
+                currentSize = pencilSize;
+                
+                // Show Pencil Slider, Hide Eraser Slider
+                pencilSizeBox.classList.remove('hidden');
+                pencilSizeBox.classList.add('flex');
+                eraserSizeBox.classList.add('hidden');
+                eraserSizeBox.classList.remove('flex');
+
+                toolPencil.className = 'w-11 h-11 rounded-full bg-indigo-600 text-white flex items-center justify-center shadow-lg transition-all transform active:scale-95 ring-2 ring-indigo-400/50';
+                toolEraser.className = 'w-11 h-11 rounded-full bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center shadow-lg transition-all transform active:scale-95';
+            } else {
+                currentSize = eraserSize;
+
+                // Show Eraser Slider, Hide Pencil Slider
+                eraserSizeBox.classList.remove('hidden');
+                eraserSizeBox.classList.add('flex');
+                pencilSizeBox.classList.add('hidden');
+                pencilSizeBox.classList.remove('flex');
+
+                toolEraser.className = 'w-11 h-11 rounded-full bg-indigo-600 text-white flex items-center justify-center shadow-lg transition-all transform active:scale-95 ring-2 ring-indigo-400/50';
+                toolPencil.className = 'w-11 h-11 rounded-full bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center shadow-lg transition-all transform active:scale-95';
+            }
+            colorPopover.classList.add('hidden');
+            colorPopover.classList.remove('flex');
+        }
+
+        // Pencil & Eraser Sliders Sync
+        pencilSizeInput.addEventListener('input', (e) => {
+            pencilSize = parseInt(e.target.value);
+            pencilSizeLabel.textContent = pencilSize + 'px';
+            if (currentTool === 'pencil') currentSize = pencilSize;
+        });
+
+        eraserSizeInput.addEventListener('input', (e) => {
+            eraserSize = parseInt(e.target.value);
+            eraserSizeLabel.textContent = eraserSize + 'px';
+            if (currentTool === 'eraser') currentSize = eraserSize;
+        });
+
+        // Color sync
+        function updateColor(val) {
+            currentColor = val;
+            toolColor.style.backgroundColor = currentColor;
+            colorPicker.value = currentColor;
+            selectTool('pencil');
+        }
+
+        colorPicker.addEventListener('input', (e) => updateColor(e.target.value));
+
+        document.querySelectorAll('.color-swatch').forEach(swatch => {
+            swatch.addEventListener('click', () => updateColor(swatch.getAttribute('data-color')));
+        });
+
+        function generatePointSeeds(count) {
+            const seeds = [];
+            for (let f = 0; f < boilCycleFrames; f++) {
+                const frameOffsets = [];
+                for (let p = 0; p < count; p++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const dist = Math.random();
+                    frameOffsets.push({
+                        dx: Math.cos(angle) * dist,
+                        dy: Math.sin(angle) * dist,
+                        dn: 0
+                    });
+                }
+                seeds.push(frameOffsets);
+            }
+            return seeds;
+        }
+
+        function getCanvasCoordinates(e) {
+            const rect = canvas.getBoundingClientRect();
+            let clientX, clientY;
+
+            if (e.touches && e.touches.length > 0) {
+                clientX = e.touches[0].clientX;
+                clientY = e.touches[0].clientY;
+            } else {
+                clientX = e.clientX;
+                clientY = e.clientY;
+            }
+
+            return {
+                x: clientX - rect.left,
+                y: clientY - rect.top
+            };
+        }
+
+        function startDrawing(e) {
+            if (e.button && e.button !== 0) return;
+            isDrawing = true;
+            undoStack = [];
+            updateUndoRedoButtons();
+
+            const pos = getCanvasCoordinates(e);
+            currentStroke = {
+                id: Date.now() + Math.random(),
+                tool: currentTool,
+                color: currentTool === 'pencil' ? currentColor : '#ffffff',
+                size: currentSize,
+                points: [pos],
+                seeds: generatePointSeeds(1)
+            };
+
+            strokes.push(currentStroke);
+        }
+
+        function draw(e) {
+            if (!isDrawing || !currentStroke) return;
+            e.preventDefault();
+
+            const pos = getCanvasCoordinates(e);
+            const lastPt = currentStroke.points[currentStroke.points.length - 1];
+
+            const dist = Math.hypot(pos.x - lastPt.x, pos.y - lastPt.y);
+            if (dist < 2.5) return;
+
+            currentStroke.points.push(pos);
+
+            for (let f = 0; f < boilCycleFrames; f++) {
+                const angle = Math.random() * Math.PI * 2;
+                const distR = Math.random();
+                currentStroke.seeds[f].push({
+                    dx: Math.cos(angle) * distR,
+                    dy: Math.sin(angle) * distR,
+                    dn: 0
+                });
+            }
+        }
+
+        function stopDrawing() {
+            if (!isDrawing) return;
+            isDrawing = false;
+            currentStroke = null;
+            updateUndoRedoButtons();
+        }
+
+        // Pointer / Touch Events
+        canvas.addEventListener('mousedown', startDrawing);
+        canvas.addEventListener('mousemove', draw);
+        window.addEventListener('mouseup', stopDrawing);
+
+        canvas.addEventListener('touchstart', startDrawing, { passive: false });
+        canvas.addEventListener('touchmove', draw, { passive: false });
+        window.addEventListener('touchend', stopDrawing);
+
+        function renderCanvas(targetCtx = ctx, isExport = false, exportBgColor = null) {
+            const logicalWidth = canvasWrapper.clientWidth;
+            const logicalHeight = canvasWrapper.clientHeight;
+
+            targetCtx.clearRect(0, 0, logicalWidth, logicalHeight);
+
+            if (exportBgColor) {
+                targetCtx.fillStyle = exportBgColor;
+                targetCtx.fillRect(0, 0, logicalWidth, logicalHeight);
+            }
+
+            strokes.forEach(stroke => {
+                if (stroke.points.length === 0) return;
+
+                targetCtx.save();
+                targetCtx.lineCap = 'round';
+                targetCtx.lineJoin = 'round';
+
+                if (stroke.tool === 'eraser') {
+                    if (isExport) {
+                        targetCtx.strokeStyle = exportBgColor || '#ffffff';
+                        targetCtx.globalCompositeOperation = 'source-over';
+                    } else {
+                        targetCtx.globalCompositeOperation = 'destination-out';
+                    }
+                } else {
+                    targetCtx.strokeStyle = stroke.color;
+                    targetCtx.globalCompositeOperation = 'source-over';
+                }
+
+                const frameSeeds = stroke.seeds[currentBoilFrameIndex % stroke.seeds.length];
+
+                if (stroke.points.length === 1) {
+                    const pt = stroke.points[0];
+                    const seed = frameSeeds ? frameSeeds[0] : { dx: 0, dy: 0 };
+                    const jx = pt.x + (seed ? seed.dx * wiggleAmount : 0);
+                    const jy = pt.y + (seed ? seed.dy * wiggleAmount : 0);
+
+                    targetCtx.fillStyle = stroke.tool === 'eraser' ? (exportBgColor || '#ffffff') : stroke.color;
+                    targetCtx.beginPath();
+                    targetCtx.arc(jx, jy, stroke.size / 2, 0, Math.PI * 2);
+                    targetCtx.fill();
+                } else {
+                    targetCtx.beginPath();
+
+                    for (let i = 0; i < stroke.points.length; i++) {
+                        const pt = stroke.points[i];
+                        const seed = (frameSeeds && frameSeeds[i]) ? frameSeeds[i] : { dx: 0, dy: 0 };
+
+                        let jx = pt.x + seed.dx * wiggleAmount;
+                        let jy = pt.y + seed.dy * wiggleAmount;
+
+                        if (i === 0) {
+                            targetCtx.moveTo(jx, jy);
+                        } else {
+                            const prevPt = stroke.points[i - 1];
+                            const prevSeed = (frameSeeds && frameSeeds[i - 1]) ? frameSeeds[i - 1] : { dx: 0, dy: 0 };
+                            const prevJx = prevPt.x + prevSeed.dx * wiggleAmount;
+                            const prevJy = prevPt.y + prevSeed.dy * wiggleAmount;
+
+                            const midX = (prevJx + jx) / 2;
+                            const midY = (prevJy + jy) / 2;
+
+                            targetCtx.quadraticCurveTo(prevJx, prevJy, midX, midY);
+                        }
+                    }
+
+                    targetCtx.lineWidth = stroke.size;
+                    targetCtx.stroke();
+                }
+
+                targetCtx.restore();
+            });
+        }
+
+        function animate(timestamp) {
+            animFrameId = requestAnimationFrame(animate);
+
+            if (!lastFrameTime) lastFrameTime = timestamp;
+            const elapsed = timestamp - lastFrameTime;
+            const frameInterval = 1000 / targetFPS;
+
+            if (elapsed >= frameInterval) {
+                lastFrameTime = timestamp - (elapsed % frameInterval);
+                currentBoilFrameIndex = (currentBoilFrameIndex + 1) % boilCycleFrames;
+                renderCanvas();
+            }
+        }
+
+        requestAnimationFrame(animate);
+
+        btnUndo.addEventListener('click', undo);
+        btnRedo.addEventListener('click', redo);
+        btnClear.addEventListener('click', clearCanvas);
+
+        function undo() {
+            if (strokes.length === 0) return;
+            undoStack.push(strokes.pop());
+            updateUndoRedoButtons();
+            renderCanvas();
+            showToast('已撤销上一步笔画', 'fa-rotate-left');
+        }
+
+        function redo() {
+            if (undoStack.length === 0) return;
+            strokes.push(undoStack.pop());
+            updateUndoRedoButtons();
+            renderCanvas();
+            showToast('已恢复重做笔画', 'fa-rotate-right');
+        }
+
+        function clearCanvas() {
+            if (strokes.length === 0) return;
+            undoStack = [...undoStack, ...strokes];
+            strokes = [];
+            updateUndoRedoButtons();
+            renderCanvas();
+            showToast('画布已清空', 'fa-trash-can');
+        }
+
+        function updateUndoRedoButtons() {
+            btnUndo.disabled = strokes.length === 0;
+            btnRedo.disabled = undoStack.length === 0;
+        }
+
+        // Shortcuts
+        window.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+                e.preventDefault();
+                if (e.shiftKey) redo(); else undo();
+            } else if ((e.ctrlKey || e.metaKey) && e.key === 'y') {
+                e.preventDefault();
+                redo();
+            }
+        });
+
+        btnOpenExport.addEventListener('click', () => {
+            exportModal.classList.remove('opacity-0', 'pointer-events-none');
+            exportModalContainer.classList.remove('scale-95');
+            exportModalContainer.classList.add('scale-100');
+        });
+
+        btnCloseExport.addEventListener('click', closeExportModal);
+        exportModal.addEventListener('click', (e) => {
+            if (e.target === exportModal) closeExportModal();
+        });
+
+        function closeExportModal() {
+            exportModal.classList.add('opacity-0', 'pointer-events-none');
+            exportModalContainer.classList.remove('scale-100');
+            exportModalContainer.classList.add('scale-95');
+            document.getElementById('exportProgressContainer').classList.add('hidden');
+        }
+
+        // Export Actions
+        document.getElementById('btnExportJPEG').addEventListener('click', () => {
+            const tempCanvas = document.createElement('canvas');
+            const logicalWidth = canvasWrapper.clientWidth;
+            const logicalHeight = canvasWrapper.clientHeight;
+            tempCanvas.width = logicalWidth * 2;
+            tempCanvas.height = logicalHeight * 2;
+            const tCtx = tempCanvas.getContext('2d');
+            tCtx.scale(2, 2);
+
+            renderCanvas(tCtx, true, '#ffffff');
+
+            const link = document.createElement('a');
+            link.download = `Squiggle_Drawing_${Date.now()}.jpg`;
+            link.href = tempCanvas.toDataURL('image/jpeg', 0.95);
+            link.click();
+
+            showToast('已保存 JPEG 静帧图片!', 'fa-circle-check');
+            closeExportModal();
+        });
+
+        document.getElementById('btnExportGIF').addEventListener('click', () => {
+            const progressContainer = document.getElementById('exportProgressContainer');
+            const progressBar = document.getElementById('exportProgressBar');
+            const statusText = document.getElementById('exportStatusText');
+
+            progressContainer.classList.remove('hidden');
+            statusText.textContent = "截取动画帧中 (30帧 / 3秒)...";
+            progressBar.style.width = "20%";
+
+            const logicalWidth = canvasWrapper.clientWidth;
+            const logicalHeight = canvasWrapper.clientHeight;
+
+            const frameImages = [];
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = logicalWidth;
+            tempCanvas.height = logicalHeight;
+            const tCtx = tempCanvas.getContext('2d');
+
+            const savedFrameIndex = currentBoilFrameIndex;
+
+            for (let f = 0; f < boilCycleFrames; f++) {
+                currentBoilFrameIndex = f;
+                renderCanvas(tCtx, true, '#ffffff');
+                frameImages.push(tempCanvas.toDataURL('image/png'));
+            }
+
+            currentBoilFrameIndex = savedFrameIndex;
+            progressBar.style.width = "50%";
+            statusText.textContent = "生成 GIF 压缩动画中...";
+
+            gifshot.createGIF({
+                images: frameImages,
+                gifWidth: logicalWidth,
+                gifHeight: logicalHeight,
+                interval: 1 / targetFPS,
+                numWorkers: 2,
+            }, function (obj) {
+                if (!obj.error) {
+                    progressBar.style.width = "100%";
+                    const link = document.createElement('a');
+                    link.download = `Squiggle_Animation_${Date.now()}.gif`;
+                    link.href = obj.image;
+                    link.click();
+
+                    showToast('GIF 动画已生成并下载!', 'fa-film');
+                    closeExportModal();
+                } else {
+                    showToast('GIF 生成失败, 请重试', 'fa-triangle-exclamation');
+                    progressContainer.classList.add('hidden');
+                }
+            });
+        });
+
+        document.getElementById('btnExportVideo').addEventListener('click', () => {
+            const progressContainer = document.getElementById('exportProgressContainer');
+            const progressBar = document.getElementById('exportProgressBar');
+            const statusText = document.getElementById('exportStatusText');
+
+            progressContainer.classList.remove('hidden');
+            statusText.textContent = "准备录制 HD 视频...";
+            progressBar.style.width = "10%";
+
+            const logicalWidth = canvasWrapper.clientWidth;
+            const logicalHeight = canvasWrapper.clientHeight;
+
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = logicalWidth * 2;
+            tempCanvas.height = logicalHeight * 2;
+            const tCtx = tempCanvas.getContext('2d');
+            tCtx.scale(2, 2);
+
+            const stream = tempCanvas.captureStream(targetFPS);
+            let mediaRecorder;
+
+            try {
+                mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9' });
+            } catch (e) {
+                mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+            }
+
+            const chunks = [];
+            mediaRecorder.ondataavailable = (e) => {
+                if (e.data.size > 0) chunks.push(e.data);
+            };
+
+            mediaRecorder.onstop = () => {
+                const blob = new Blob(chunks, { type: 'video/webm' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `Squiggle_Video_${Date.now()}.webm`;
+                a.click();
+                URL.revokeObjectURL(url);
+
+                showToast('WebM 视频导出成功!', 'fa-video');
+                closeExportModal();
+            };
+
+            mediaRecorder.start();
+            statusText.textContent = "正在录制手绘动画视频 (3秒)...";
+
+            let recordFrames = 0;
+            const savedFrameIndex = currentBoilFrameIndex;
+
+            const recordInterval = setInterval(() => {
+                recordFrames++;
+                currentBoilFrameIndex = recordFrames % boilCycleFrames;
+                renderCanvas(tCtx, true, '#ffffff');
+
+                progressBar.style.width = Math.floor((recordFrames / boilCycleFrames) * 100) + "%";
+
+                if (recordFrames >= boilCycleFrames) {
+                    clearInterval(recordInterval);
+                    currentBoilFrameIndex = savedFrameIndex;
+                    mediaRecorder.stop();
+                }
+            }, 1000 / targetFPS);
+        });
+
+        function showToast(message, iconClass = 'fa-circle-check') {
+            const toast = document.getElementById('toast');
+            const toastText = document.getElementById('toastText');
+            const toastIcon = document.getElementById('toastIcon');
+
+            toastText.textContent = message;
+            toastIcon.className = `fa-solid ${iconClass} text-indigo-400`;
+
+            toast.classList.remove('opacity-0', 'pointer-events-none');
+            toast.classList.add('opacity-100', 'translate-y-2');
+
+            setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-2');
+                toast.classList.add('opacity-0', 'pointer-events-none');
+            }, 2500);
+        }
+
+        // Initial setup on load
+        window.addEventListener('load', () => {
+            selectTool('pencil');
+            resizeCanvas();
+            updateUndoRedoButtons();
+        });
+    </script>
+</body>
+</html>
